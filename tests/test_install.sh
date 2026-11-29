@@ -65,12 +65,34 @@ fi
 [[ -f "$work/foreign/important" ]] || fail "foreign folder was modified"
 ok "foreign folders are refused for install and uninstall"
 
-# 5. Bad arguments.
+# 5. Bad arguments and unsafe prefixes.
 if bash "$repo/install.sh" --tier turbo >"$work/out.log" 2>&1; then fail "accepted --tier turbo"; fi
 if bash "$repo/install.sh" --bogus >"$work/out.log" 2>&1; then fail "accepted unknown option"; fi
-ok "invalid options are rejected"
+if bash "$repo/install.sh" --tier >"$work/out.log" 2>&1; then fail "accepted --tier without a value"; fi
+grep -q "requires a value" "$work/out.log" || fail "missing error for --tier without a value"
+for bad_prefix in "/" "$HOME"; do
+  if bash "$repo/install.sh" --prefix "$bad_prefix" >"$work/out.log" 2>&1; then
+    fail "accepted unsafe prefix $bad_prefix"
+  fi
+  grep -q "refusing to use" "$work/out.log" || fail "wrong error for unsafe prefix $bad_prefix"
+done
+ok "invalid options, missing flag values, and unsafe prefixes are rejected"
 
-# 6. Uninstall removes Zen Browser Lite and keeps profiles.
+# 6. Switching max -> lite, prefix with spaces, and preserving custom launcher on uninstall.
+space_prefix="$work/my zen install"
+install_zen-lite --tier max --prefix "$space_prefix" --no-desktop || { cat "$work/out.log"; fail "spaced prefix max install failed"; }
+install_zen-lite --tier lite --prefix "$space_prefix" --no-desktop || { cat "$work/out.log"; fail "max -> lite switch failed"; }
+cmp -s "$space_prefix/browser/defaults/preferences/zen-lite-prefs.js" "$repo/src/prefs/lite.js" || fail "lite prefs not restored on max -> lite switch"
+if grep -q "site isolation" "$work/out.log"; then fail "lite tier warned about site isolation"; fi
+grep -qF -- "$(printf '%q' "$space_prefix/zen")" "$HOME/.local/bin/zen-lite" || fail "launcher lacks quoted spaced prefix"
+printf '#!/usr/bin/env bash\necho custom\n' >"$HOME/.local/bin/zen-lite"
+bash "$repo/install.sh" --uninstall --prefix "$space_prefix" >"$work/out.log" 2>&1 || { cat "$work/out.log"; fail "spaced prefix uninstall failed"; }
+[[ ! -e "$space_prefix" ]] || fail "spaced install folder still there"
+[[ -f "$HOME/.local/bin/zen-lite" ]] || fail "uninstall removed a foreign launcher lacking marker"
+ok "max -> lite switch, spaced --prefix, and foreign launcher preservation work"
+
+# 7. Uninstall removes Zen Browser Lite and keeps profiles.
+install_zen-lite --tier lite || { cat "$work/out.log"; fail "reinstall before uninstall check failed"; }
 mkdir -p "$HOME/.zen/keep.profile"
 bash "$repo/install.sh" --uninstall >"$work/out.log" 2>&1 || { cat "$work/out.log"; fail "uninstall failed"; }
 [[ ! -e "$prefix" ]] || fail "install folder still there"

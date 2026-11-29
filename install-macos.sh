@@ -53,13 +53,14 @@ Re-running the installer updates Zen and Zen Browser Lite in place.
 EOF
 }
 
+need_val() { [ $# -ge 2 ] || die "$1 requires a value."; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tier) tier="${2:-}"; shift 2 ;;
-    --prefix) prefix="${2:-}"; shift 2 ;;
-    --zen-version) zen_version="${2:-}"; shift 2 ;;
-    --zen-dmg) zen_dmg="${2:-}"; shift 2 ;;
-    --profile) profile="${2:-}"; shift 2 ;;
+    --tier) need_val "$@"; tier="$2"; shift 2 ;;
+    --prefix) need_val "$@"; prefix="$2"; shift 2 ;;
+    --zen-version) need_val "$@"; zen_version="$2"; shift 2 ;;
+    --zen-dmg) need_val "$@"; zen_dmg="$2"; shift 2 ;;
+    --profile) need_val "$@"; profile="$2"; shift 2 ;;
     --uninstall) action="uninstall"; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
@@ -68,6 +69,7 @@ done
 
 [ "$(uname -s)" = "Darwin" ] || die "this installer is for macOS. Use install.sh on Linux and install.ps1 on Windows."
 [ "$tier" = "lite" ] || [ "$tier" = "max" ] || die "--tier must be lite or max."
+[ -n "$prefix" ] || die "--prefix needs a folder."
 
 abspath() { # absolute path of a possibly missing path, without realpath (macOS < 13)
   local dir base
@@ -77,6 +79,7 @@ abspath() { # absolute path of a possibly missing path, without realpath (macOS 
 }
 
 prefix="$(abspath "$prefix")"
+[ "$prefix" != "/" ] || die "refusing to use $prefix as the install folder."
 app="$prefix/${APP_NAME}.app"
 resources="$app/Contents/Resources"
 
