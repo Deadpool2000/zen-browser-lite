@@ -2,6 +2,8 @@
   <img src="./docs/assets/banner.svg" alt="Zen Browser Lite: Zen Browser on a memory diet" width="100%">
 </p>
 
+<h1 align="center">Zen Browser Lite</h1>
+
 <p align="center">
   <a href="https://github.com/m3lonxd/zen-browser-lite/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/m3lonxd/zen-browser-lite/check.yml?branch=main&style=flat-square&label=tests%20vs%20latest%20Zen" alt="Tests against the latest Zen release"></a>
   <a href="https://zenbrowserlite.vercel.app"><img src="https://img.shields.io/badge/site-zenbrowserlite.vercel.app-ff453a?style=flat-square" alt="Site"></a>
@@ -155,3 +157,5 @@ Zen Browser Lite is an **unofficial**, independent, non-commercial project. It i
 Zen Browser Lite does not redistribute Zen. The installer downloads the unmodified official release from [github.com/zen-browser/desktop](https://github.com/zen-browser/desktop/releases), verifies it and adds Zen Browser Lite's own files. Zen is licensed under the [MPL-2.0](https://github.com/zen-browser/desktop/blob/dev/LICENSE); Zen Browser Lite's files are MPL-2.0 too.
 
 This repository used to hold **NexBrowser**, a full fork of Zen. That code is kept in the [`archive/nexbrowser-fork`](https://github.com/m3lonxd/zen-browser-lite/tree/archive/nexbrowser-fork) branch.
+
+Maintained by [m3lon (m3lonxd)](https://github.com/m3lonxd).
