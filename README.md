@@ -159,3 +159,7 @@ Zen Browser Lite does not redistribute Zen. The installer downloads the unmodifi
 This repository used to hold **NexBrowser**, a full fork of Zen. That code is kept in the [`archive/nexbrowser-fork`](https://github.com/m3lonxd/zen-browser-lite/tree/archive/nexbrowser-fork) branch.
 
 Maintained by [m3lon (m3lonxd)](https://github.com/m3lonxd).
+
+## More by m3lon
+
+[Computer Use Linux](https://github.com/m3lonxd/computer-use-linux) ([site](https://computeruselinux.vercel.app)) · [NexGuard](https://github.com/m3lonxd/nexguard) ([site](https://nexguard.duckdns.org)) · [MAD68 HE Studio](https://github.com/m3lonxd/mad68-linux) · [Colab LLM Launcher](https://github.com/m3lonxd/colab-llm-launcher) · [YouTube](https://www.youtube.com/@m3lonxd)

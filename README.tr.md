@@ -85,3 +85,7 @@ Tüm ayarlar *varsayılan* değer olarak kurulur. `about:config` veya Ayarlar'da
 Zen Browser Lite **resmî olmayan**, bağımsız ve ticari olmayan bir projedir. Zen Browser ekibi veya Mozilla ile bağlantısı yoktur ve onlar tarafından onaylanmamıştır. "Zen Browser" ve "Firefox" adları sahiplerine aittir. Bu depo Zen'i yeniden dağıtmaz; kurulum betiği değiştirilmemiş resmi sürümü indirir. Zen ekibi farklı bir ad isterse proje yeniden adlandırılır. Kendi dosyalarımızın lisansı: MPL-2.0.
 
 Bu depoda önceden **NexBrowser** adlı tam bir Zen çatalı vardı. O kod [`archive/nexbrowser-fork`](https://github.com/m3lonxd/zen-browser-lite/tree/archive/nexbrowser-fork) dalında duruyor.
+
+## m3lon'un diğer projeleri
+
+[Computer Use Linux](https://github.com/m3lonxd/computer-use-linux) ([site](https://computeruselinux.vercel.app)) · [NexGuard](https://github.com/m3lonxd/nexguard) ([site](https://nexguard.duckdns.org)) · [MAD68 HE Studio](https://github.com/m3lonxd/mad68-linux) · [Colab LLM Launcher](https://github.com/m3lonxd/colab-llm-launcher) · [YouTube](https://www.youtube.com/@m3lonxd)
