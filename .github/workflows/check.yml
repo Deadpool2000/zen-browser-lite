@@ -29,6 +29,9 @@ jobs:
       - name: Lint shell scripts
         run: shellcheck -S style install.sh install-macos.sh tests/*.sh
 
+      - name: Run Python unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
       - name: Download the latest Zen release and verify its checksum
         env:
           GH_TOKEN: ${{ github.token }}
