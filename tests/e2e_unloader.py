@@ -138,7 +138,8 @@ def main() -> int:
         print(f"FAIL: {cfg} is not the Zen Browser Lite cfg", file=sys.stderr)
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="zen-lite-e2e-") as tmp:
+    tmp = tempfile.mkdtemp(prefix="zen-lite-e2e-")
+    try:
         work = Path(tmp)
         site = work / "site"
         site.mkdir()
@@ -203,6 +204,14 @@ def main() -> int:
             print("--- browser log (tail) ---", file=sys.stderr)
             print("\n".join((work / "browser.log").read_text(errors="replace").splitlines()[-30:]), file=sys.stderr)
             return 1
+    finally:
+        try:
+            shutil.rmtree(tmp)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(0.5)
+            shutil.rmtree(tmp, ignore_errors=True)
     print(f"PASS: unloader ({args.tier}) unloaded idle tabs and kept active, pinned and unsaved tabs")
     return 0
 

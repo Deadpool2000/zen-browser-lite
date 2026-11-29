@@ -58,13 +58,14 @@ Re-running the installer updates Zen and Zen Browser Lite in place and keeps you
 EOF
 }
 
+need_val() { [[ $# -ge 2 ]] || die "$1 requires a value."; }
 while (($#)); do
   case "$1" in
-    --tier) tier="${2:-}"; shift 2 ;;
-    --prefix) prefix="${2:-}"; shift 2 ;;
-    --zen-version) zen_version="${2:-}"; shift 2 ;;
-    --zen-tarball) zen_tarball="${2:-}"; shift 2 ;;
-    --profile) profile="${2:-}"; shift 2 ;;
+    --tier) need_val "$@"; tier="$2"; shift 2 ;;
+    --prefix) need_val "$@"; prefix="$2"; shift 2 ;;
+    --zen-version) need_val "$@"; zen_version="$2"; shift 2 ;;
+    --zen-tarball) need_val "$@"; zen_tarball="$2"; shift 2 ;;
+    --profile) need_val "$@"; profile="$2"; shift 2 ;;
     --no-desktop) desktop=0; shift ;;
     --set-default) set_default=1; shift ;;
     --uninstall) action="uninstall"; shift ;;
