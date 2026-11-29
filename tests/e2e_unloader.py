@@ -34,18 +34,20 @@ FIXTURE = r"""
 // ---- test fixture (added by tests/e2e_unloader.py) ----
 (function zenLiteTestFixture() {
   const reportPath = Services.env.get("ZENLITE_TEST_REPORT");
-  if (!reportPath) return;
+  const baseUrl = Services.env.get("ZENLITE_TEST_BASE");
+  if (!reportPath || !baseUrl) return;
   const watched = ["dom.ipc.processCount.webIsolated", "dom.ipc.processPrelaunch.enabled",
     "fission.autostart", "zenlite.unloader.after-seconds", "browser.tabs.unloadOnLowMemory"];
   Services.obs.addObserver(function onWin(win) {
     Services.obs.removeObserver(onWin, "browser-delayed-startup-finished");
+    const g = win.gBrowser;
+    const opened = {};
+    for (const name of ["active", "idle-a", "pinned", "unsaved", "idle-b"]) {
+      opened[name] = g.addTrustedTab(`${baseUrl}/${name}.html`);
+    }
     win.setTimeout(() => {
-      const g = win.gBrowser;
-      for (const tab of g.tabs) {
-        const url = tab.linkedBrowser.currentURI.spec;
-        if (url.endsWith("/pinned.html")) g.pinTab(tab);
-        if (url.endsWith("/active.html")) g.selectedTab = tab;
-      }
+      g.pinTab(opened.pinned);
+      g.selectedTab = opened.active;
     }, 3000);
     win.setInterval(() => {
       const prefs = {};
@@ -54,7 +56,7 @@ FIXTURE = r"""
         prefs[name] = t == Services.prefs.PREF_INT ? Services.prefs.getIntPref(name)
           : t == Services.prefs.PREF_BOOL ? Services.prefs.getBoolPref(name) : null;
       }
-      const tabs = win.gBrowser.tabs.map(tab => ({
+      const tabs = g.tabs.map(tab => ({
         url: tab.linkedBrowser.currentURI.spec,
         loaded: !!tab.linkedPanel,
         pinned: tab.pinned,
@@ -163,9 +165,13 @@ def main() -> int:
         try:
             with cfg.open("a", encoding="utf-8") as fh:
                 fh.write(FIXTURE)
-            env = dict(os.environ, ZENLITE_TEST_REPORT=str(report), MOZ_CRASHREPORTER_DISABLE="1")
-            cmd = [str(args.exe), "--headless", "--no-remote", "-profile", str(profile),
-                   *(f"{base}/{p}.html" for p in PAGES)]
+            env = dict(
+                os.environ,
+                ZENLITE_TEST_REPORT=str(report),
+                ZENLITE_TEST_BASE=base,
+                MOZ_CRASHREPORTER_DISABLE="1",
+            )
+            cmd = [str(args.exe), "--headless", "--no-remote", "-profile", str(profile)]
             proc = subprocess.Popen(
                 cmd, env=env, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=(os.name != "nt"),

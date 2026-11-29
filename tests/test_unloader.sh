@@ -53,17 +53,20 @@ cat >>"$prefix/zen-lite.cfg" <<'EOF'
 // ---- test fixture (added by tests/test_unloader.sh) ----
 (function zenLiteTestFixture() {
   const reportPath = Services.env.get("ZENLITE_TEST_REPORT");
+  const baseUrl = Services.env.get("ZENLITE_TEST_BASE");
+  if (!reportPath || !baseUrl) return;
   const watched = ["dom.ipc.processCount.webIsolated", "dom.ipc.processPrelaunch.enabled",
     "fission.autostart", "zenlite.unloader.after-seconds", "browser.tabs.unloadOnLowMemory"];
   Services.obs.addObserver(function onWin(win) {
     Services.obs.removeObserver(onWin, "browser-delayed-startup-finished");
+    const g = win.gBrowser;
+    const opened = {};
+    for (const name of ["active", "idle-a", "pinned", "unsaved", "idle-b"]) {
+      opened[name] = g.addTrustedTab(`${baseUrl}/${name}.html`);
+    }
     win.setTimeout(() => {
-      const g = win.gBrowser;
-      for (const tab of g.tabs) {
-        const url = tab.linkedBrowser.currentURI.spec;
-        if (url.endsWith("/pinned.html")) g.pinTab(tab);
-        if (url.endsWith("/active.html")) g.selectedTab = tab;
-      }
+      g.pinTab(opened.pinned);
+      g.selectedTab = opened.active;
     }, 3000);
     const write = () => {
       const prefs = {};
@@ -72,7 +75,7 @@ cat >>"$prefix/zen-lite.cfg" <<'EOF'
         prefs[name] = t == Services.prefs.PREF_INT ? Services.prefs.getIntPref(name)
           : t == Services.prefs.PREF_BOOL ? Services.prefs.getBoolPref(name) : null;
       }
-      const tabs = win.gBrowser.tabs.map(tab => ({
+      const tabs = g.tabs.map(tab => ({
         url: tab.linkedBrowser.currentURI.spec,
         loaded: !!tab.linkedPanel,
         selected: tab.selected,
@@ -99,10 +102,11 @@ user_pref("dom.require_user_interaction_for_beforeunload", false);
 EOF
 
 export ZENLITE_TEST_REPORT="$report"
+export ZENLITE_TEST_BASE="$base"
 export MOZ_CRASHREPORTER_DISABLE=1
-timeout 90 xvfb-run -a -s "-screen 0 1280x800x24" \
+timeout 90 env -u WAYLAND_DISPLAY -u EGL_PLATFORM GDK_BACKEND=x11 MOZ_ENABLE_WAYLAND=0 \
+  xvfb-run -a -s "-screen 0 1280x800x24" \
   "$prefix/zen" --no-remote -profile "$profile" \
-  "$base/active.html" "$base/idle-a.html" "$base/pinned.html" "$base/unsaved.html" "$base/idle-b.html" \
   >"$work/browser.log" 2>&1 &
 browser_pid=$!
 
