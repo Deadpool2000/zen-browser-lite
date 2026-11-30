@@ -30,6 +30,7 @@ profile=""
 desktop=1
 set_default=0
 action="install"
+dry_run=0
 
 say() { printf '\033[1;32m::\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -52,6 +53,7 @@ Usage: install.sh [options]
   --no-desktop           Do not add a menu entry and icon.
   --set-default          Make Zen Browser Lite the default web browser.
   --uninstall            Remove Zen Browser Lite (your profiles are kept).
+  --dry-run              Preview the planned action without making changes.
   -h, --help             Show this help.
 
 Re-running the installer updates Zen and Zen Browser Lite in place and keeps your settings.
@@ -69,6 +71,7 @@ while (($#)); do
     --no-desktop) desktop=0; shift ;;
     --set-default) set_default=1; shift ;;
     --uninstall) action="uninstall"; shift ;;
+    --dry-run) dry_run=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
   esac
@@ -120,14 +123,47 @@ uninstall() {
   say "Zen Browser Lite removed. Browser profiles in ~/.zen were not touched."
 }
 
+print_dry_run() {
+  local desktop_path source_desc
+  if [[ "$action" == "uninstall" ]] || ((desktop)); then
+    desktop_path="$apps_dir/zen-lite.desktop"
+  else
+    desktop_path="none (--no-desktop)"
+  fi
+  if [[ "$action" == "uninstall" ]]; then
+    source_desc="none"
+  elif [[ -n "$zen_tarball" ]]; then
+    source_desc="local archive ($zen_tarball)"
+  else
+    source_desc="release $zen_version ($asset)"
+  fi
+  say "Dry run (no changes will be made)"
+  printf '  %-10s %s\n' "action:" "$action"
+  printf '  %-10s %s\n' "tier:" "$tier"
+  printf '  %-10s %s\n' "prefix:" "$prefix"
+  printf '  %-10s %s\n' "launcher:" "$bin_dir/zen-lite"
+  printf '  %-10s %s\n' "desktop:" "$desktop_path"
+  if [[ -n "$profile" ]]; then
+    printf '  %-10s %s\n' "profile:" "$profile"
+  fi
+  printf '  %-10s %s\n' "source:" "$source_desc"
+}
+
 if [[ "$action" == "uninstall" ]]; then
+  if is_running; then
+    die "Zen Browser Lite is running. Close it first."
+  fi
+  if [[ -d "$prefix" && ! -f "$prefix/$MARKER_NAME" ]]; then
+    die "$prefix was not installed by Zen Browser Lite; not removing it."
+  fi
+  if ((dry_run)); then
+    print_dry_run
+    exit 0
+  fi
   uninstall
   exit 0
 fi
 
-need tar
-need xz
-need sha256sum
 if [[ -n "$profile" ]]; then
   profile="$(realpath -m -- "$profile")"
   [[ -f "$profile/prefs.js" || -f "$profile/times.json" ]] ||
@@ -146,6 +182,21 @@ fi
 if [[ -e "$prefix" && ! -f "$prefix/$MARKER_NAME" ]]; then
   die "$prefix already exists and was not created by Zen Browser Lite. Choose another --prefix."
 fi
+
+asset="zen.linux-${arch}.tar.xz"
+if [[ -n "$zen_tarball" ]]; then
+  [[ -f "$zen_tarball" ]] || die "no such file: $zen_tarball"
+  zen_tarball="$(realpath -m -- "$zen_tarball")"
+fi
+
+if ((dry_run)); then
+  print_dry_run
+  exit 0
+fi
+
+need tar
+need xz
+need sha256sum
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/zen-lite.XXXXXXXX")"
 cleanup() { rm -rf -- "$work"; }
@@ -172,9 +223,7 @@ fi
 grep -q "zenLiteUnloader" "$src/zen-lite.cfg" || die "downloaded zen-lite.cfg looks wrong."
 
 # --- Zen release --------------------------------------------------------------------
-asset="zen.linux-${arch}.tar.xz"
 if [[ -n "$zen_tarball" ]]; then
-  [[ -f "$zen_tarball" ]] || die "no such file: $zen_tarball"
   tarball="$zen_tarball"
   release_tag="local"
   say "Using local Zen archive $zen_tarball (not verified)"
