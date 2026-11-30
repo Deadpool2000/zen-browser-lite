@@ -273,9 +273,10 @@ try {
   Copy-Item (Join-Path $src "autoconfig.js") (Join-Path $staged "defaults\pref\autoconfig.js") -Force
   Copy-Item (Join-Path $src "prefs\$Tier.js") (Join-Path $staged "browser\defaults\preferences\zen-lite-prefs.js") -Force
   Copy-Item (Join-Path $src "zen-lite.cfg") (Join-Path $staged "zen-lite.cfg") -Force
+  $installedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
   @(
     "zen-lite=$ZenLiteVersion", "tier=$Tier", "zen=$zenAppVersion", "release=$releaseTag",
-    "installed=" + (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    "installed=$installedAt"
   ) | Set-Content -Path (Join-Path $staged $MarkerName) -Encoding ASCII
 
   # Swap the new build in; keep the old one until the new one is in place.
