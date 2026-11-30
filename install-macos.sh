@@ -29,6 +29,7 @@ zen_dmg=""
 zen_version="latest"
 profile=""
 action="install"
+dry_run=0
 
 say() { printf '\033[1;32m::\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -47,6 +48,7 @@ Usage: install-macos.sh [options]
   --profile DIR          Make the zen-lite command start with this existing profile,
                          e.g. one from ~/Library/Application Support/zen/Profiles.
   --uninstall            Remove Zen Browser Lite (your profiles are kept).
+  --dry-run              Preview the planned action without making changes.
   -h, --help             Show this help.
 
 Re-running the installer updates Zen and Zen Browser Lite in place.
@@ -62,6 +64,7 @@ while [ $# -gt 0 ]; do
     --zen-dmg) need_val "$@"; zen_dmg="$2"; shift 2 ;;
     --profile) need_val "$@"; profile="$2"; shift 2 ;;
     --uninstall) action="uninstall"; shift ;;
+    --dry-run) dry_run=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
   esac
@@ -74,7 +77,9 @@ done
 abspath() { # absolute path of a possibly missing path, without realpath (macOS < 13)
   local dir base
   dir="$(dirname -- "$1")"; base="$(basename -- "$1")"
-  mkdir -p -- "$dir" 2>/dev/null || true
+  if [ "$dry_run" -eq 0 ]; then
+    mkdir -p -- "$dir" 2>/dev/null || true
+  fi
   if [ -d "$dir" ]; then printf '%s/%s\n' "$(cd -- "$dir" && pwd -P)" "$base"; else printf '%s\n' "$1"; fi
 }
 
@@ -85,10 +90,39 @@ resources="$app/Contents/Resources"
 
 is_running() { pgrep -f "$app/Contents/MacOS/" >/dev/null 2>&1; }
 
+asset="zen.macos-universal.dmg"
+
+print_dry_run() {
+  local source_desc
+  if [ "$action" = "uninstall" ]; then
+    source_desc="none"
+  elif [ -n "$zen_dmg" ]; then
+    source_desc="local archive ($zen_dmg)"
+  else
+    source_desc="release $zen_version ($asset)"
+  fi
+  say "Dry run (no changes will be made)"
+  printf '  %-10s %s\n' "action:" "$action"
+  printf '  %-10s %s\n' "tier:" "$tier"
+  printf '  %-10s %s\n' "prefix:" "$prefix"
+  printf '  %-10s %s\n' "app:" "$app"
+  printf '  %-10s %s\n' "launcher:" "$bin_dir/zen-lite"
+  if [ -n "$profile" ]; then
+    printf '  %-10s %s\n' "profile:" "$profile"
+  fi
+  printf '  %-10s %s\n' "source:" "$source_desc"
+}
+
 if [ "$action" = "uninstall" ]; then
   is_running && die "${APP_NAME} is running. Quit it first."
+  if [ -d "$app" ] && [ ! -f "$resources/$MARKER" ]; then
+    die "$app was not installed by ${APP_NAME}; not removing it."
+  fi
+  if [ "$dry_run" -eq 1 ]; then
+    print_dry_run
+    exit 0
+  fi
   if [ -d "$app" ]; then
-    [ -f "$resources/$MARKER" ] || die "$app was not installed by ${APP_NAME}; not removing it."
     rm -rf -- "$app"
     say "Removed $app"
   fi
@@ -100,9 +134,6 @@ if [ "$action" = "uninstall" ]; then
   exit 0
 fi
 
-for c in curl shasum hdiutil codesign ditto osascript; do
-  command -v "$c" >/dev/null 2>&1 || die "'$c' is required but missing."
-done
 if [ -n "$profile" ]; then
   profile="$(abspath "$profile")"
   [ -f "$profile/prefs.js" ] || [ -f "$profile/times.json" ] || die "$profile does not look like a browser profile folder."
@@ -111,6 +142,19 @@ is_running && die "${APP_NAME} is running. Quit it, then run the installer again
 if [ -e "$app" ] && [ ! -f "$resources/$MARKER" ]; then
   die "$app already exists and was not created by ${APP_NAME}."
 fi
+if [ -n "$zen_dmg" ]; then
+  [ -f "$zen_dmg" ] || die "no such file: $zen_dmg"
+  zen_dmg="$(abspath "$zen_dmg")"
+fi
+
+if [ "$dry_run" -eq 1 ]; then
+  print_dry_run
+  exit 0
+fi
+
+for c in curl shasum hdiutil codesign ditto osascript; do
+  command -v "$c" >/dev/null 2>&1 || die "'$c' is required but missing."
+done
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/zen-lite.XXXXXXXX")"
 mnt=""
@@ -140,10 +184,8 @@ fi
 grep -q "zenLiteUnloader" "$src/zen-lite.cfg" || die "zen-lite.cfg looks wrong."
 
 # --- Zen release --------------------------------------------------------------------
-asset="zen.macos-universal.dmg"
 release_tag="local"
 if [ -n "$zen_dmg" ]; then
-  [ -f "$zen_dmg" ] || die "no such file: $zen_dmg"
   dmg="$zen_dmg"
   say "Using local Zen disk image $zen_dmg (not verified)"
 else
