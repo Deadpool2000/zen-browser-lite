@@ -1,4 +1,6 @@
 import io
+import os
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -46,6 +48,144 @@ class InstallOfflineTests(unittest.TestCase):
                                    capture_output=True, text=True)
         self.assertNotEqual(guard_res.returncode, 0)
         self.assertIn("macOS", guard_res.stderr)
+
+    def _make_shim(self, directory: Path, name: str, body: str) -> None:
+        p = directory / name
+        p.write_text(f"#!/bin/sh\n{body}\n")
+        p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    def test_install_sh_dry_run_makes_no_fs_changes_or_network_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            tmp_work = root / "tmp_work"
+            shims = root / "shims"
+            home.mkdir()
+            tmp_work.mkdir()
+            shims.mkdir()
+            self._make_shim(shims, "curl", "echo 'unexpected network call' >&2; exit 99")
+
+            env = os.environ.copy()
+            env["HOME"] = str(home)
+            env["XDG_DATA_HOME"] = str(home / ".local" / "share")
+            env["TMPDIR"] = str(tmp_work)
+            env["PATH"] = f"{shims}:{env['PATH']}"
+
+            # 1. Release install preview
+            r1 = subprocess.run(
+                ["bash", str(ROOT / "install.sh"), "--dry-run", "--tier", "max", "--zen-version", "1.24.1b"],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+            self.assertIn("action:    install", r1.stdout)
+            self.assertIn("tier:      max", r1.stdout)
+            self.assertIn(str(home / ".local" / "opt" / "zen-lite"), r1.stdout)
+            self.assertIn(str(home / ".local" / "bin" / "zen-lite"), r1.stdout)
+            self.assertIn(str(home / ".local" / "share" / "applications" / "zen-lite.desktop"), r1.stdout)
+            self.assertIn("release 1.24.1b", r1.stdout)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
+
+            # 2. Local tarball + --no-desktop preview
+            tb = root / "zen.tar.xz"
+            _build_synthetic_tarball(tb)
+            r2 = subprocess.run(
+                ["bash", str(ROOT / "install.sh"), "--dry-run", "--zen-tarball", str(tb), "--no-desktop"],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+            self.assertIn("action:    install", r2.stdout)
+            self.assertIn("tier:      lite", r2.stdout)
+            self.assertIn("none (--no-desktop)", r2.stdout)
+            self.assertIn(f"local archive ({tb})", r2.stdout)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
+
+            # 3. Uninstall preview
+            r3 = subprocess.run(
+                ["bash", str(ROOT / "install.sh"), "--dry-run", "--uninstall"],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r3.returncode, 0, r3.stdout + r3.stderr)
+            self.assertIn("action:    uninstall", r3.stdout)
+            self.assertIn("source:    none", r3.stdout)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
+
+            # 4. Invalid arguments still fail under --dry-run
+            for bad_args in (
+                ["--dry-run", "--tier", "turbo"],
+                ["--dry-run", "--zen-tarball", str(root / "missing.tar.xz")],
+                ["--dry-run", "--prefix", "/"],
+            ):
+                bad = subprocess.run(
+                    ["bash", str(ROOT / "install.sh"), *bad_args],
+                    capture_output=True, text=True, env=env,
+                )
+                self.assertNotEqual(bad.returncode, 0, f"expected failure for {bad_args}")
+                self.assertEqual(list(home.iterdir()), [])
+                self.assertEqual(list(tmp_work.iterdir()), [])
+
+    def test_install_macos_sh_dry_run_makes_no_fs_changes_or_network_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            tmp_work = root / "tmp_work"
+            shims = root / "shims"
+            home.mkdir()
+            tmp_work.mkdir()
+            shims.mkdir()
+            self._make_shim(shims, "uname", "echo Darwin")
+            self._make_shim(shims, "curl", "echo 'unexpected network call' >&2; exit 99")
+
+            env = os.environ.copy()
+            env["HOME"] = str(home)
+            env["TMPDIR"] = str(tmp_work)
+            env["PATH"] = f"{shims}:{env['PATH']}"
+
+            # 1. Release install preview with non-existent parent dir
+            r1 = subprocess.run(
+                ["bash", str(ROOT / "install-macos.sh"), "--dry-run", "--tier", "max",
+                 "--zen-version", "1.24.1b", "--prefix", str(home / "CustomApps")],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+            self.assertIn("action:    install", r1.stdout)
+            self.assertIn("tier:      max", r1.stdout)
+            self.assertIn("Zen Browser Lite.app", r1.stdout)
+            self.assertIn(str(home / ".local" / "bin" / "zen-lite"), r1.stdout)
+            self.assertIn("release 1.24.1b (zen.macos-universal.dmg)", r1.stdout)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
+
+            # 2. Local dmg + uninstall preview
+            dmg = root / "zen.dmg"
+            dmg.write_bytes(b"dmg")
+            r2 = subprocess.run(
+                ["bash", str(ROOT / "install-macos.sh"), "--dry-run", "--zen-dmg", str(dmg)],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+            self.assertIn(f"local archive ({dmg})", r2.stdout)
+
+            r3 = subprocess.run(
+                ["bash", str(ROOT / "install-macos.sh"), "--dry-run", "--uninstall"],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(r3.returncode, 0, r3.stdout + r3.stderr)
+            self.assertIn("action:    uninstall", r3.stdout)
+            self.assertIn("source:    none", r3.stdout)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
+
+            # 3. Invalid arguments still fail under --dry-run
+            bad = subprocess.run(
+                ["bash", str(ROOT / "install-macos.sh"), "--dry-run", "--tier", "turbo"],
+                capture_output=True, text=True, env=env,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertEqual(list(tmp_work.iterdir()), [])
 
 
 if __name__ == "__main__":
