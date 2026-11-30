@@ -55,6 +55,8 @@ try {
   if (Test-Path (Join-Path $prefix "stale-file")) { Fail "old install folder was not replaced" }
   if (Get-ChildItem $work -Filter "app.old.*" -ErrorAction SilentlyContinue) { Fail "old folder left behind" }
   if ($out -notmatch "site isolation") { Fail "max tier did not warn" }
+  $statusMax = (& $installer -Status -Prefix $prefix *>&1 | Out-String)
+  if ($statusMax -notmatch "tier:\s+max") { Fail "-Status after tier switch did not show max`n$statusMax" }
   Ok "re-running updates in place, switches tier and warns for max"
 
   # 3. Shortcut, profile and registration.
@@ -72,7 +74,7 @@ try {
   if ($cmd -notlike "*zen.exe`" -profile `"$profileDir`" -osint -url `"%1`"") { Fail "URL handler command: $cmd" }
   if (-not (Get-ItemProperty "HKCU:\Software\RegisteredApplications" -Name "Zen Browser Lite" -ErrorAction SilentlyContinue)) { Fail "not registered" }
   $statusWithShortcut = (& $installer -Status -Prefix $prefix *>&1 | Out-String)
-  if ($statusWithShortcut -notmatch "tier:\s+max") { Fail "-Status after tier switch did not show max`n$statusWithShortcut" }
+  if ($statusWithShortcut -notmatch "tier:\s+lite") { Fail "-Status after default reinstall did not show lite`n$statusWithShortcut" }
   if ($statusWithShortcut -notmatch "shortcut:.*\(present\)") { Fail "-Status should report present shortcut`n$statusWithShortcut" }
   Ok "shortcut carries -profile; browser registration writes the URL handler"
 

@@ -30,7 +30,8 @@ codesign --verify --deep "$app" || fail "app signature does not verify"
 ok "fresh install copies Zen.app, adds the layer and re-signs it"
 
 bash "$repo/install-macos.sh" --status >"$work/out.log" 2>&1 || { cat "$work/out.log"; fail "--status failed"; }
-grep -qF "$app" "$work/out.log" || fail "--status missing app path"
+app_real="$(cd -- "$HOME/Applications" && pwd -P)/Zen Browser Lite.app"
+grep -qF "$app_real" "$work/out.log" || fail "--status missing app path"
 grep -qE "tier:[[:space:]]+lite" "$work/out.log" || fail "--status missing tier"
 grep -qE "zen-lite:[[:space:]]+" "$work/out.log" || fail "--status missing zen-lite version"
 grep -qE "zen:[[:space:]]+" "$work/out.log" || fail "--status missing zen version"
