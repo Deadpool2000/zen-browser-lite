@@ -32,6 +32,8 @@
   the default silently.
 .PARAMETER Uninstall
   Remove Zen Browser Lite. Profiles are kept.
+.PARAMETER DryRun
+  Preview the planned install or uninstall without downloading or making changes.
 #>
 [CmdletBinding()]
 param(
@@ -43,6 +45,7 @@ param(
   [switch] $NoShortcut,
   [switch] $RegisterBrowser,
   [switch] $Uninstall,
+  [switch] $DryRun,
   # Test hook: force one way of unpacking the installer.
   [ValidateSet("auto", "7z", "tar", "7zr")] [string] $Extractor = "auto"
 )
@@ -92,10 +95,29 @@ function Remove-Registration {
   }
 }
 
+function Write-DryRun([string] $ActionName, [string] $SourceDesc) {
+  $shortcutDisplay = if (($ActionName -eq "uninstall") -or (-not $NoShortcut)) { $ShortcutPath } else { "none (-NoShortcut)" }
+  Say "Dry run (no changes will be made)"
+  Write-Host ("  {0,-10} {1}" -f "action:", $ActionName)
+  Write-Host ("  {0,-10} {1}" -f "tier:", $Tier)
+  Write-Host ("  {0,-10} {1}" -f "prefix:", $Prefix)
+  Write-Host ("  {0,-10} {1}" -f "shortcut:", $shortcutDisplay)
+  if ($ProfileDir) {
+    Write-Host ("  {0,-10} {1}" -f "profile:", $ProfileDir)
+  }
+  Write-Host ("  {0,-10} {1}" -f "source:", $SourceDesc)
+}
+
 if ($Uninstall) {
   if (Test-Running) { Fail "$AppName is running. Close it first." }
+  if ((Test-Path $Prefix) -and -not (Test-Path (Join-Path $Prefix $MarkerName))) {
+    Fail "$Prefix was not installed by $AppName; not removing it."
+  }
+  if ($DryRun) {
+    Write-DryRun "uninstall" "none"
+    return
+  }
   if (Test-Path $Prefix) {
-    if (-not (Test-Path (Join-Path $Prefix $MarkerName))) { Fail "$Prefix was not installed by $AppName; not removing it." }
     Remove-Item $Prefix -Recurse -Force
     Say "Removed $Prefix"
   }
@@ -114,6 +136,19 @@ if ($ProfileDir) {
 if (Test-Running) { Fail "$AppName is running. Close it, then run the installer again." }
 if ((Test-Path $Prefix) -and -not (Test-Path (Join-Path $Prefix $MarkerName))) {
   Fail "$Prefix already exists and was not created by $AppName. Choose another -Prefix."
+}
+
+$arm = ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") -or ($env:PROCESSOR_ARCHITEW6432 -eq "ARM64")
+$asset = if ($arm) { "zen.installer-arm64.exe" } else { "zen.installer.exe" }
+$installer = ""
+if ($ZenInstaller) {
+  if (-not (Test-Path $ZenInstaller)) { Fail "no such file: $ZenInstaller" }
+  $installer = (Resolve-Path $ZenInstaller).Path
+}
+if ($DryRun) {
+  $sourceDesc = if ($ZenInstaller) { "local archive ($installer)" } else { "release $ZenVersion ($asset)" }
+  Write-DryRun "install" $sourceDesc
+  return
 }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("zen-lite-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
@@ -136,12 +171,8 @@ try {
   if (-not (Select-String -Path (Join-Path $src "zen-lite.cfg") -Pattern "zenLiteUnloader" -Quiet)) { Fail "zen-lite.cfg looks wrong." }
 
   # --- Zen release ---
-  $arm = ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") -or ($env:PROCESSOR_ARCHITEW6432 -eq "ARM64")
-  $asset = if ($arm) { "zen.installer-arm64.exe" } else { "zen.installer.exe" }
   $releaseTag = "local"
   if ($ZenInstaller) {
-    if (-not (Test-Path $ZenInstaller)) { Fail "no such file: $ZenInstaller" }
-    $installer = (Resolve-Path $ZenInstaller).Path
     Say "Using local Zen installer $installer (not verified)"
   } else {
     $api = if ($ZenVersion -eq "latest") { "https://api.github.com/repos/zen-browser/desktop/releases/latest" }
